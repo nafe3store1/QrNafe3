@@ -28,8 +28,12 @@ const QP = new URLSearchParams(location.search);
 const RET = (() => { const r = QP.get('return') || ''; return /^(https:\/\/nafe3store1\.github\.io\/|https:\/\/script\.google\.com\/macros\/s\/AKfycb(xkTtK8jCpf|ynxaYOf)[A-Za-z0-9_-]*\/|http:\/\/localhost:\d+\/)/.test(r) ? r : ''; })();
 const goBack = code => { const u = new URL(RET); u.searchParams.delete('qr'); if (code) u.searchParams.set('qr', code); location.replace(u.toString()); };
 let autoDone = false;
+const EMB = QP.get('embed') === '1';
+const post = m => { try { parent.postMessage(Object.assign({ qrnafe: 1 }, m), location.origin); } catch (e) {} };
+
 function enter() {
   show('app'); $('who').textContent = S.name; $('out').innerHTML = '';
+  if (EMB && !autoDone) { autoDone = true; const b0 = document.createElement('button'); b0.className = 'btn sec'; b0.textContent = '✕ إغلاق ورجوع للبيع'; b0.onclick = () => post({ type: 'close' }); $('appV').appendChild(b0); setTimeout(async () => { const c = await scan('وجّه الكاميرا على الكود'); if (c) { post({ type: 'scanned', code: c }); lookup(c, false); } else post({ type: 'close' }); }, 300); return; }
   if (RET) { const b = document.createElement('button'); b.className = 'btn sec'; b.id = 'backBtn'; b.textContent = '↩ رجوع لشاشة البيع'; b.onclick = () => goBack(''); $('appV').appendChild(b); }
   if (RET && !QP.get('reg') && !autoDone) { autoDone = true; setTimeout(async () => { const c = await scan('وجّه الكاميرا على الكود'); if (c) goBack(c); }, 300); }
   else if (QP.get('reg') && !autoDone) { autoDone = true; regForm(QP.get('reg')); }
@@ -40,6 +44,12 @@ async function stopScan() {
   if (scanner) { const s = scanner; scanner = null; try { await s.stop(); } catch (e) {} try { s.clear(); } catch (e) {} }
   $('scanV').classList.add('hide');
 }
+function codeValid(v) {
+  if (!/^\d+$/.test(v) || ![8, 12, 13].includes(v.length)) return true;
+  const d = v.split('').map(Number), n = d.length, chk = d[n - 1]; let t = 0;
+  for (let k = 0; k < n - 1; k++) t += d[k] * (((n - 1 - k) % 2 === 1) ? 3 : 1);
+  return (10 - t % 10) % 10 === chk;
+}
 function scan(title) {
   return new Promise(resolve => {
     $('scanTitle').textContent = title || 'وجّه الكاميرا على الكود';
@@ -48,12 +58,28 @@ function scan(title) {
     let done = false;
     const fin = async v => { if (done) return; done = true; await stopScan(); resolve(v); };
     $('scanX').onclick = () => fin(null);
-    if (typeof Html5Qrcode === 'undefined') { $('scanMsg').textContent = 'مكتبة المسح لم تتحمل. افحص النت.'; return; }
-    scanner = new Html5Qrcode('reader', { experimentalFeatures: { useBarCodeDetector: true }, verbose: false });
-    scanner.start({ facingMode: 'environment' }, { fps: 10, qrbox: (w, h) => ({ width: Math.floor(Math.min(w, h) * 0.85), height: Math.floor(Math.min(w, h) * 0.6) }) },
-      txt => fin(String(txt || '').trim()), () => {})
-      .then(() => { $('scanMsg').textContent = 'بيقرأ كل أنواع الباركود و QR'; })
-      .catch(e => { $('scanMsg').textContent = 'تعذر فتح الكاميرا: ' + (e && e.message ? e.message : e) + ' (اسمح للكاميرا من إعدادات المتصفح)'; });
+    const go = () => {
+      const F = Html5QrcodeSupportedFormats;
+      scanner = new Html5Qrcode('reader', { formatsToSupport: [F.EAN_13, F.EAN_8, F.UPC_A, F.UPC_E, F.CODE_128, F.CODE_39, F.QR_CODE, F.ITF], experimentalFeatures: { useBarCodeDetector: true }, verbose: false });
+      let last = '', cnt = 0, lastAt = 0;
+      const onOk = txt => {
+        const v = String(txt || '').trim(); if (!v || done) return;
+        if (!codeValid(v)) { $('scanMsg').textContent = 'قراءة غير صحيحة (' + v + ') بيعيد المحاولة...'; return; }
+        const now = Date.now();
+        if (v === last && now - lastAt < 2500) cnt++; else { last = v; cnt = 1; }
+        lastAt = now;
+        $('scanMsg').textContent = 'قرأت: ' + v + (cnt < 2 ? ' ... بيتأكد' : '');
+        if (cnt >= 2) fin(v);
+      };
+      const cfg = { fps: 12, aspectRatio: 1.7778, qrbox: (w, h) => ({ width: Math.floor(w * 0.92), height: Math.floor(Math.min(h * 0.6, w * 0.55)) }) };
+      const hi = Object.assign({}, cfg, { videoConstraints: { facingMode: 'environment', width: { ideal: 1920 }, height: { ideal: 1080 }, advanced: [{ focusMode: 'continuous' }] } });
+      scanner.start({ facingMode: 'environment' }, hi, onOk, () => {})
+        .then(() => { $('scanMsg').textContent = 'وجّه الكاميرا على الباركود (اثبت لحظة)'; })
+        .catch(() => { try { scanner.clear(); } catch (e) {} scanner = new Html5Qrcode('reader', { formatsToSupport: [F.EAN_13, F.EAN_8, F.UPC_A, F.UPC_E, F.CODE_128, F.CODE_39, F.QR_CODE, F.ITF], experimentalFeatures: { useBarCodeDetector: true }, verbose: false });
+          scanner.start({ facingMode: 'environment' }, cfg, onOk, () => {}).then(() => { $('scanMsg').textContent = 'وجّه الكاميرا على الباركود (اثبت لحظة)'; })
+            .catch(e => { $('scanMsg').textContent = 'تعذر فتح الكاميرا: ' + (e && e.message ? e.message : e) + ' (اسمح للكاميرا من إعدادات المتصفح)'; }); });
+    };
+    if (typeof Html5Qrcode !== 'undefined') go(); else { $('scanMsg').textContent = 'بيحمل مكتبة المسح...'; let n = 0; const iv = setInterval(() => { if (done) return clearInterval(iv); if (typeof Html5Qrcode !== 'undefined') { clearInterval(iv); go(); } else if (++n > 75) { clearInterval(iv); $('scanMsg').textContent = 'مكتبة المسح لم تتحمل. افحص النت وجرب تاني.'; } }, 200); }
   });
 }
 
@@ -73,6 +99,7 @@ async function lookup(code, byText) {
   if (!r || !r.success) { out.innerHTML = '<div class="card" style="color:var(--bad)">' + esc((r && r.message) || 'تعذر البحث') + '</div>'; return; }
   const list = r.list || [];
   if (list.length) {
+    if (EMB && !byText) { post({ type: 'found', code: code, item: list[0] }); return; }
     out.innerHTML = list.slice(0, byText ? 12 : 1).map(card).join('') + (!byText && list.length > 1 ? '<div class="mu">فيه ' + list.length + ' أصناف بنفس الكود، المعروض الأول</div>' : '') + '<button class="btn" id="again">📷 مسح كود تاني</button>';
     $('again').onclick = doScan;
     return;
@@ -111,11 +138,11 @@ function regForm(serial) {
     b.disabled = true; msg.textContent = 'جاري الحفظ...';
     try {
       const r = await call('qrAddProduct', [nm, $('rgCat').value.trim() || 'عام', String(buy), String(sell), String(qty), sr]);
-      if (r && r.success) { toast('تم الحفظ'); out.innerHTML = '<div class="card res"><div class="pill ok">اتسجل ✅</div><div><b>' + esc(r.name) + '</b></div><div class="mu">كود المحل: ' + esc(r.code) + ' • السيريال: ' + esc(r.serial) + '</div></div><button class="btn" id="again">📷 مسح كود تاني</button>'; $('again').onclick = doScan; return; }
+      if (r && r.success) { toast('تم الحفظ'); if (EMB) post({ type: 'registered', item: { code: r.code, name: r.name, serial: r.serial, price: sell, qty: qty, cat: $('rgCat').value.trim() || 'عام' } }); out.innerHTML = '<div class="card res"><div class="pill ok">اتسجل ✅</div><div><b>' + esc(r.name) + '</b></div><div class="mu">كود المحل: ' + esc(r.code) + ' • السيريال: ' + esc(r.serial) + '</div></div><button class="btn" id="again">📷 مسح كود تاني</button>'; $('again').onclick = doScan; return; }
       msg.textContent = (r && r.message) || 'فشل الحفظ'; b.disabled = false;
     } catch (e) {
       msg.textContent = 'الاتصال قطع، بنراجع لو اتسجل...';
-      try { const c = await api('products', { bc: sr }); if (c && c.success && c.list && c.list.length) { out.innerHTML = '<div class="card res"><div class="pill ok">اتسجل ✅</div></div>' + card(c.list[0]); return; } msg.textContent = 'مفيش حفظ حصل. اتأكد من النت واضغط حفظ تاني.'; } catch (e2) { msg.textContent = 'مش قادر أتأكد. ابحث بالكود قبل ما تعيد الحفظ.'; }
+      try { const c = await api('products', { bc: sr }); if (c && c.success && c.list && c.list.length) { if (EMB) post({ type: 'registered', item: c.list[0] }); out.innerHTML = '<div class="card res"><div class="pill ok">اتسجل ✅</div></div>' + card(c.list[0]); return; } msg.textContent = 'مفيش حفظ حصل. اتأكد من النت واضغط حفظ تاني.'; } catch (e2) { msg.textContent = 'مش قادر أتأكد. ابحث بالكود قبل ما تعيد الحفظ.'; }
       b.disabled = false;
     }
   };
