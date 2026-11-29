@@ -25,7 +25,7 @@ async function login() {
   $('lgGo').disabled = false;
 }
 const QP = new URLSearchParams(location.search);
-const RET = (() => { const r = QP.get('return') || ''; return /^(https:\/\/nafe3store1\.github\.io\/|http:\/\/localhost:\d+\/)/.test(r) ? r : ''; })();
+const RET = (() => { const r = QP.get('return') || ''; return /^(https:\/\/nafe3store1\.github\.io\/|https:\/\/script\.google\.com\/macros\/s\/AKfycb(xkTtK8jCpf|ynxaYOf)[A-Za-z0-9_-]*\/|http:\/\/localhost:\d+\/)/.test(r) ? r : ''; })();
 const goBack = code => { const u = new URL(RET); u.searchParams.delete('qr'); if (code) u.searchParams.set('qr', code); location.replace(u.toString()); };
 let autoDone = false;
 function enter() {
