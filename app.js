@@ -29,7 +29,7 @@ const RET = (() => { const r = QP.get('return') || ''; return /^(https:\/\/nafe3
 const goBack = code => { const u = new URL(RET); u.searchParams.delete('qr'); if (code) u.searchParams.set('qr', code); location.replace(u.toString()); };
 let autoDone = false;
 const EMB = QP.get('embed') === '1';
-const post = m => { try { parent.postMessage(Object.assign({ qrnafe: 1 }, m), location.origin); } catch (e) {} };
+const post = m => { try { parent.postMessage(Object.assign({ qrnafe: 1 }, m), '*'); } catch (e) {} };
 
 function enter() {
   show('app'); $('who').textContent = S.name; $('out').innerHTML = '';
@@ -155,3 +155,4 @@ $('manBtn').onclick = () => { const v = norm($('manual').value); if (v) lookup(v
 $('manual').addEventListener('keydown', e => { if (e.key === 'Enter') $('manBtn').click(); });
 if (S.token) enter(); else show('login');
 if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(() => {});
+
